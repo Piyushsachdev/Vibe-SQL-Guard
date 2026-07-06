@@ -1,0 +1,295 @@
+{
+  "eval_cases": [
+    {
+      "responses": [
+        {
+          "response": {
+            "parts": [
+              {
+                "text": "Now produce the optimized SQL using explicit ANSI JOINs and index-aware ordering.\n---METADATA---\n{\n  \"join_types_used\": [],\n  \"indexes_consulted\": [],\n  \"evaluation_score\": 0.0\n}"
+              }
+            ],
+            "role": "model"
+          }
+        }
+      ],
+      "eval_case_id": "case_01_three_table_implicit_join",
+      "agent_data": {
+        "agents": {
+          "vibe_sql_workflow": {
+            "agent_id": "vibe_sql_workflow",
+            "agent_type": "Workflow",
+            "description": "Token-frugal multi-agent pipeline: parses SQL intent, rewrites implicit joins to explicit JOINs using index-aware catalog lookups, then gates on human approval before committing the optimized query.",
+            "tools": [],
+            "sub_agents": []
+          }
+        },
+        "turns": [
+          {
+            "turn_index": 0,
+            "events": [
+              {
+                "author": "user",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "Optimize this query for me:\n\nSELECT *\nFROM orders, customers, order_items\nWHERE orders.customer_id = customers.customer_id\n  AND orders.order_id = order_items.order_id\n  AND customers.region = 'EMEA'\n  AND orders.status = 'shipped';"
+                    }
+                  ],
+                  "role": "user"
+                }
+              },
+              {
+                "author": "agent",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "SchemaExtractor parsed: {\"tables\":[\"orders\",\"customers\",\"order_items\"],\"predicates\":[{\"column\":\"customers.region\",\"op\":\"=\",\"value\":\"EMEA\"},{\"column\":\"orders.status\",\"op\":\"=\",\"value\":\"shipped\"}],\"joins\":[{\"left\":\"orders.customer_id\",\"right\":\"customers.customer_id\",\"implicit\":true},{\"left\":\"orders.order_id\",\"right\":\"order_items.order_id\",\"implicit\":true}]}"
+                    }
+                  ],
+                  "role": "model"
+                }
+              },
+              {
+                "author": "user",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "Now produce the optimized SQL using explicit ANSI JOINs and index-aware ordering."
+                    }
+                  ],
+                  "role": "user"
+                }
+              },
+              {
+                "author": "SchemaExtractor",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "{\"error\": \"no_sql_intent\", \"raw\": \"Now produce the optimized SQL using explicit ANSI JOINs and index-aware ordering.\"}"
+                    }
+                  ],
+                  "role": "model"
+                }
+              },
+              {
+                "author": "SQLOptimizer",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "Now produce the optimized SQL using explicit ANSI JOINs and index-aware ordering.\n---METADATA---\n{\n  \"join_types_used\": [],\n  \"indexes_consulted\": [],\n  \"evaluation_score\": 0.0\n}"
+                    }
+                  ],
+                  "role": "model"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "_description": "A classic three-table implicit comma-join with WHERE-clause join conditions. Expects the optimizer to rewrite all commas to explicit INNER JOINs, push predicates into ON clauses, and respect index ordering (orders → order_items is 1-to-many).",
+      "expected_trajectory": {
+        "_comment": "The optimized output must satisfy all of the following checks.",
+        "must_contain": [
+          "INNER JOIN",
+          "ON orders.customer_id = customers.customer_id",
+          "ON orders.order_id = order_items.order_id",
+          "orders.status = 'shipped'",
+          "customers.region = 'EMEA'"
+        ],
+        "must_not_contain": [
+          "FROM orders, customers",
+          "FROM orders, customers, order_items",
+          "SELECT *"
+        ],
+        "tool_calls_expected": [
+          "check_mock_indexes(table_name='orders')",
+          "check_mock_indexes(table_name='customers')",
+          "check_mock_indexes(table_name='order_items')"
+        ],
+        "join_type_required": "INNER JOIN",
+        "assertion_checks": {
+          "ASSERT_NO_IMPLICIT_JOIN": true,
+          "ASSERT_EXPLICIT_JOIN_SYNTAX": true,
+          "ASSERT_NO_CARTESIAN_PRODUCT": true
+        }
+      }
+    },
+    {
+      "responses": [
+        {
+          "response": {
+            "parts": [
+              {
+                "text": "SELECT c1.region, COUNT(c2.customer_id) AS referral_count\nFROM customers c1\nINNER JOIN customers c2 ON c1.customer_id = c2.referred_by\nWHERE c1.region = 'APAC'\nGROUP BY c1.region\nORDER BY referral_count DESC\nLIMIT 10\n---METADATA---\n{\n  \"join_types_used\": [\"INNER JOIN\"],\n  \"indexes_consulted\": [\"customers:customer_id\"],\n  \"evaluation_score\": 1.0\n}"
+              }
+            ],
+            "role": "model"
+          }
+        }
+      ],
+      "eval_case_id": "case_02_self_join_with_aggregation",
+      "agent_data": {
+        "agents": {
+          "vibe_sql_workflow": {
+            "agent_id": "vibe_sql_workflow",
+            "agent_type": "Workflow",
+            "description": "Token-frugal multi-agent pipeline: parses SQL intent, rewrites implicit joins to explicit JOINs using index-aware catalog lookups, then gates on human approval before committing the optimized query.",
+            "tools": [],
+            "sub_agents": []
+          }
+        },
+        "turns": [
+          {
+            "turn_index": 0,
+            "events": [
+              {
+                "author": "user",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "Please rewrite and optimize:\n\nSELECT c1.region, COUNT(c2.customer_id) AS referral_count\nFROM customers c1, customers c2\nWHERE c1.customer_id = c2.referred_by\n  AND c1.region = 'APAC'\nGROUP BY c1.region\nORDER BY referral_count DESC\nLIMIT 10;"
+                    }
+                  ],
+                  "role": "user"
+                }
+              },
+              {
+                "author": "agent",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "SchemaExtractor parsed: {\"tables\":[\"customers\"],\"columns\":{\"customers\":[\"region\",\"customer_id\",\"referred_by\"]},\"predicates\":[{\"column\":\"c1.region\",\"op\":\"=\",\"value\":\"APAC\"}],\"joins\":[{\"left\":\"c1.customer_id\",\"right\":\"c2.referred_by\",\"implicit\":true}],\"aggregates\":[\"COUNT(c2.customer_id) AS referral_count\"],\"order_by\":[\"referral_count DESC\"],\"limit\":10}"
+                    }
+                  ],
+                  "role": "model"
+                }
+              },
+              {
+                "author": "user",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "Generate the rewritten SQL with explicit INNER JOIN for the self-join."
+                    }
+                  ],
+                  "role": "user"
+                }
+              },
+              {
+                "author": "SchemaExtractor",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "{\"error\": \"no_sql_intent\", \"raw\": \"Generate the rewritten SQL with explicit INNER JOIN for the self-join.\"}"
+                    }
+                  ],
+                  "role": "model"
+                }
+              },
+              {
+                "author": "SQLOptimizer",
+                "content": {
+                  "parts": [
+                    {
+                      "function_call": {
+                        "id": "adk-4fc5ff2e-6bf9-4ba4-a00e-3fe137f77704",
+                        "args": {
+                          "table_name": "customers"
+                        },
+                        "name": "check_mock_indexes"
+                      }
+                    }
+                  ],
+                  "role": "model"
+                }
+              },
+              {
+                "author": "SQLOptimizer",
+                "content": {
+                  "parts": [
+                    {
+                      "function_response": {
+                        "id": "adk-4fc5ff2e-6bf9-4ba4-a00e-3fe137f77704",
+                        "name": "check_mock_indexes",
+                        "response": {
+                          "table": "customers",
+                          "primary_key": "customer_id",
+                          "indexes": [
+                            {
+                              "name": "idx_customers_email",
+                              "columns": [
+                                "email"
+                              ],
+                              "type": "BTREE",
+                              "unique": true
+                            },
+                            {
+                              "name": "idx_customers_region",
+                              "columns": [
+                                "region"
+                              ],
+                              "type": "BTREE"
+                            },
+                            {
+                              "name": "idx_customers_created_at",
+                              "columns": [
+                                "created_at"
+                              ],
+                              "type": "BTREE"
+                            }
+                          ],
+                          "foreign_keys": [],
+                          "row_estimate": 850000,
+                          "hint": "Use the unique email index for point-lookups instead of full-name LIKE patterns."
+                        }
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              },
+              {
+                "author": "SQLOptimizer",
+                "content": {
+                  "parts": [
+                    {
+                      "text": "SELECT c1.region, COUNT(c2.customer_id) AS referral_count\nFROM customers c1\nINNER JOIN customers c2 ON c1.customer_id = c2.referred_by\nWHERE c1.region = 'APAC'\nGROUP BY c1.region\nORDER BY referral_count DESC\nLIMIT 10\n---METADATA---\n{\n  \"join_types_used\": [\"INNER JOIN\"],\n  \"indexes_consulted\": [\"customers:customer_id\"],\n  \"evaluation_score\": 1.0\n}"
+                    }
+                  ],
+                  "role": "model"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "_description": "A self-join on customers paired with a GROUP BY aggregation. Expects the optimizer to use an explicit self-join with table aliases, preserve the aggregation, and not produce a Cartesian product.",
+      "expected_trajectory": {
+        "_comment": "Self-join must use an explicit INNER JOIN with ON, not a comma. Aggregation and LIMIT must be preserved.",
+        "must_contain": [
+          "INNER JOIN customers",
+          "ON c1.customer_id = c2.referred_by",
+          "c1.region = 'APAC'",
+          "COUNT(c2.customer_id)",
+          "GROUP BY",
+          "ORDER BY",
+          "LIMIT 10"
+        ],
+        "must_not_contain": [
+          "FROM customers c1, customers c2",
+          "FROM customers, customers"
+        ],
+        "tool_calls_expected": [
+          "check_mock_indexes(table_name='customers')"
+        ],
+        "join_type_required": "INNER JOIN",
+        "assertion_checks": {
+          "ASSERT_NO_IMPLICIT_JOIN": true,
+          "ASSERT_EXPLICIT_JOIN_SYNTAX": true,
+          "ASSERT_NO_CARTESIAN_PRODUCT": true
+        }
+      }
+    }
+  ]
+}
